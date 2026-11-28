@@ -89,7 +89,7 @@
 
                 <!-- Kredit Kecil -->
                 <div class="pt-1 text-xs text-slate-300/90">
-                    Dibuat dengan <span class="text-rose-400">?</span> untuk <span class="text-white font-medium">Universitas IPWIJA</span>
+                    Dibuat dengan <span class="inline-block align-middle text-[13px] leading-none text-rose-400" aria-label="cinta">&hearts;</span> dan <span class="inline-block align-middle text-[13px] leading-none text-amber-300" aria-label="kopi">&#9749;</span> untuk <span class="text-white font-medium">Universitas IPWIJA</span>
                 </div>
             </div>
 
