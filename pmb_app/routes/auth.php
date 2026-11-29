@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\ConfirmablePasswordController;
 use App\Http\Controllers\Auth\EmailVerificationNotificationController;
 use App\Http\Controllers\Auth\EmailVerificationPromptController;
 use App\Http\Controllers\Auth\NewPasswordController;
+use App\Http\Controllers\Auth\OtpPasswordResetController;
 use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\RegisteredUserController;
@@ -56,4 +57,16 @@ Route::middleware('auth')->group(function () {
 
     Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])
         ->name('logout');
+});
+
+
+Route::middleware('guest')->group(function () {
+    Route::post('password/otp/send', [OtpPasswordResetController::class, 'sendOtp'])
+        ->name('password.otp.send');
+
+    Route::post('password/otp/verify', [OtpPasswordResetController::class, 'verifyOtp'])
+        ->name('password.otp.verify');
+
+    Route::post('password/otp/reset', [OtpPasswordResetController::class, 'resetPassword'])
+        ->name('password.otp.reset');
 });
