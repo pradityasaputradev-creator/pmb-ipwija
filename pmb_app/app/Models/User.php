@@ -16,7 +16,7 @@ use Illuminate\Notifications\Notifiable;
         'fakultas',
         'program_pendidikan',
         'pilihan_prodi',
-        'sistem_kuliah', 'password', 'role', 'is_active', 'otp_code'])]
+        'sistem_kuliah', 'password', 'role', 'is_active', 'status_mahasiswa', 'otp_code'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -41,6 +41,7 @@ class User extends Authenticatable
     {
         return $this->hasOne(Keluarga::class);
     }
+
     public function keluargas(): HasMany
     {
         return $this->hasMany(Keluarga::class);
@@ -54,5 +55,26 @@ class User extends Authenticatable
     public function fotoCalonMahasiswa(): HasOne
     {
         return $this->hasOne(FotoCalonMahasiswa::class);
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
+    }
+
+    public function hasPaidFormulir(): bool
+    {
+        return $this->payments()
+            ->where('jenis_pembayaran', 'formulir')
+            ->where('status', 'paid')
+            ->exists();
+    }
+
+    public function hasPaidDaftarUlang(): bool
+    {
+        return $this->payments()
+            ->where('jenis_pembayaran', 'daftar_ulang')
+            ->where('status', 'paid')
+            ->exists();
     }
 }
