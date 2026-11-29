@@ -1,5 +1,6 @@
 <?php
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\PaymentController;
 
 use App\Http\Controllers\KeluargaController;
 use App\Http\Controllers\PendidikanController;
@@ -53,6 +54,10 @@ Route::post('/dashboard/foto', function (Request $request) {
     ]);
 
     $user = $request->user();
+    if (! $user->hasPaidFormulir()) {
+        return redirect()->route('pembayaran.index')
+            ->with('error', 'Selesaikan pembayaran biaya formulir terlebih dahulu untuk membuka akses unggah foto calon mahasiswa.');
+    }
     $existingFoto = FotoCalonMahasiswa::where('user_id', $user->id)->first();
 
     if ($existingFoto?->path_foto && Storage::disk('public')->exists($existingFoto->path_foto)) {
@@ -122,5 +127,13 @@ Route::get('/program-studi', function () {
     return redirect()->route('login');
 })->name('program-studi.index');
 
+
+Route::post('/api/midtrans/callback', [PaymentController::class, 'callback'])->name('midtrans.callback');
+
+Route::middleware('auth')->group(function () {
+    Route::get('/pembayaran', [PaymentController::class, 'index'])->name('pembayaran.index');
+    Route::post('/pembayaran/checkout', [PaymentController::class, 'store'])->name('pembayaran.store');
+    Route::post('/pembayaran/{payment}/sync', [PaymentController::class, 'syncStatus'])->name('pembayaran.sync');
+});
 require __DIR__.'/auth.php';
 
