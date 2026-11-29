@@ -472,6 +472,11 @@
                 $keluargaCount = isset($daftarKeluarga) ? $daftarKeluarga->count() : 0;
                 $keluargaSelesai = $keluargaCount > 0;
                 $keluargaPct = $keluargaSelesai ? 100 : 0;
+
+                $pendidikanCount = isset($daftarPendidikan) ? $daftarPendidikan->count() : 0;
+                $pendidikanSelesai = $pendidikanCount > 0;
+                $pendidikanPct = $pendidikanSelesai ? 100 : 0;
+
                 $bioSelesai = (bool) ($pribadiSelesai ?? false);
                 $famSelesai = (bool) ($keluargaSelesai ?? false);
                 $eduSelesai = (bool) ($pendidikanSelesai ?? false);
@@ -484,10 +489,6 @@
                     + ($bioSelesai ? 20 : 0)
                     + ($famSelesai ? 15 : 0)
                     + ($eduSelesai ? 15 : 0)));
-
-                $pendidikanCount = isset($daftarPendidikan) ? $daftarPendidikan->count() : 0;
-                $pendidikanSelesai = $pendidikanCount > 0;
-                $pendidikanPct = $pendidikanSelesai ? 100 : 0;
 
                 $totalKelengkapanPct = (int) round(($pribadiPct + $keluargaPct + $pendidikanPct) / 3);
                 $semuaLengkap = $pribadiSelesai && $keluargaSelesai;
