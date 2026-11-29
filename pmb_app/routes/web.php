@@ -13,10 +13,6 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 
 Route::get('/', function () {
-    if (view()->exists('welcome')) {
-        return view('welcome');
-    }
-
     return redirect()->route('login');
 });
 
@@ -110,19 +106,21 @@ Route::middleware('auth')->group(function () {
     Route::put('/keluarga/{keluarga}', [KeluargaController::class, 'update'])->name('keluarga.update');
     Route::delete('/keluarga/{keluarga}', [KeluargaController::class, 'destroy'])->name('keluarga.destroy');
 
-    Route::get('/program-studi', function () {
-        if (view()->exists('program-studi.index')) {
-            return view('program-studi.index');
-        }
 
-        return redirect()->route('profile.edit');
-    })->name('program-studi.index');
 
     Route::get('/pendidikan', [PendidikanController::class, 'index'])->name('pendidikan.index');
     Route::post('/pendidikan', [PendidikanController::class, 'store'])->name('pendidikan.store');
     Route::put('/pendidikan/{pendidikan}', [PendidikanController::class, 'update'])->name('pendidikan.update');
     Route::delete('/pendidikan/{pendidikan}', [PendidikanController::class, 'destroy'])->name('pendidikan.destroy');
 });
+
+Route::get('/program-studi', function () {
+    if (view()->exists('program-studi.index')) {
+        return view('program-studi.index');
+    }
+
+    return redirect()->route('login');
+})->name('program-studi.index');
 
 require __DIR__.'/auth.php';
 
