@@ -1,36 +1,94 @@
 # PMB IPWIJA — Sistem Penerimaan Mahasiswa Baru & Otomasi Notifikasi
 
-Aplikasi web **Penerimaan Mahasiswa Baru (PMB) Universitas IPWIJA** berbasis **Laravel** yang dijalankan dalam lingkungan multi-container **Docker** dan terintegrasi dengan **n8n** untuk otomasi pengiriman email (registrasi, OTP *reset password*, berkas, pembayaran, hingga hasil kelulusan).
+Sistem informasi **Penerimaan Mahasiswa Baru (PMB) Universitas IPWIJA** berbasis **Laravel** yang diorkestrasi dalam lingkungan multi-container **Docker** serta terintegrasi dengan **n8n** untuk otomasi pengiriman notifikasi email secara *real-time* (registrasi akun, kode OTP pemulihan kata sandi, verifikasi berkas, konfirmasi pembayaran, hingga pengumuman hasil seleksi).
 
 ---
 
-## Arsitektur & Layanan Docker
+## Ringkasan Arsitektur & Layanan Docker
 
-Seluruh layanan dijalankan melalui `docker-compose.yml` dalam stack `pmb-ipwija`:
+Seluruh komponen sistem berjalan secara terisolasi dan saling terhubung dalam jaringan internal Docker melalui `docker-compose.yml`:
 
-| Container / Service | Image / Stack | Port | Fungsi Utama |
+| Layanan / Container | Stack / Image | Port Eksternal | Peran & Tanggung Jawab |
 | :--- | :--- | :--- | :--- |
-| `pmb_app` | PHP-Apache + Laravel | `4080:80` | Aplikasi utama PMB IPWIJA, autentikasi, alur pendaftaran, dan pemulihan sandi OTP |
-| `pmb_db` | MariaDB | `33061:3306` | Penyimpanan data utama aplikasi (pengguna, pendaftar, berkas, transaksi, token/OTP) |
-| `pmb_redis` | Redis (`redis:7-alpine`) | `6379:6379` | *Session driver*, *cache store*, dan percepatan performa aplikasi |
-| `pmb_elastics` | Elasticsearch | `9200:9200` | Mesin pencarian dan indeks data |
-| `pmb_n8n` | n8n (`n8nio/n8n`) | `5678:5678` | *Workflow automation engine* penerima *webhook* dari Laravel dan pengirim email via Gmail |
-| `pmb_ngrok` | Ngrok | `4040:4040` | *Tunneling* akses lokal ke publik saat pengujian *webhook* / integrasi eksternal |
+| **`pmb_app`** | PHP-Apache & Laravel | `4080:80` | Aplikasi inti PMB IPWIJA yang menangani antarmuka pendaftar, autentikasi, validasi berkas, dan alur *reset password* berbasis OTP |
+| **`pmb_db`** | MariaDB | `33061:3306` | Basis data relasional utama untuk menyimpan data pengguna, calon mahasiswa, berkas pendaftaran, transaksi, dan kode verifikasi OTP |
+| **`pmb_redis`** | Redis (`redis:7-alpine`) | `6379:6379` | Penyimpanan *cache* dan manajemen *session* berkecepatan tinggi guna menjaga responsivitas aplikasi |
+| **`pmb_elastics`** | Elasticsearch | `9200:9200` | Mesin pengindeksan dan pencarian data skala besar |
+| **`pmb_n8n`** | n8n (`n8nio/n8n`) | `5678:5678` | Mesin otomasi *workflow* yang menerima *webhook* dari Laravel dan mendistribusikan pengiriman email melalui integrasi Gmail |
+| **`pmb_ngrok`** | Ngrok | `4040:4040` | *Secure tunneling* untuk mengekspos layanan lokal ke publik selama pengujian integrasi *webhook* eksternal |
 
 ---
 
-## Struktur Proyek
+## Struktur Direktori Proyek
 
 ```text
 pmb-ipwija/
-├── pmb_app/                  # Aplikasi Laravel utama (routes, controllers, views Blade, migrations)
+├── pmb_app/                        # Direktori utama aplikasi Laravel
 │   ├── app/
-│   │   └── Http/Controllers/ # Termasuk alur autentikasi & OtpPasswordResetController
+│   │   └── Http/Controllers/       # Logika bisnis & autentikasi (termasuk OtpPasswordResetController)
 │   ├── database/
-│   │   └── migrations/       # Skema database termasuk kolom/data OTP pengguna
-│   ├── resources/views/      # Tampilan Blade (login, modal lupa kata sandi OTP 6 digit, dashboard, dll.)
-│   └── routes/               # Definisi rute web & auth (termasuk rute OTP send, verify, reset)
-├── docker-compose.yml        # Orkestrasi container pmb_app, pmb_db, pmb_redis, pmb_elastics, pmb_n8n, pmb_ngrok
-├── install.bat               # Skrip bantu instalasi / setup di Windows
-├── package-lock.json         # Dependensi frontend Node/NPM
-└── README.md                 # Dokumentasi proyek
+│   │   └── migrations/             # Definisi skema tabel & migrasi kolom OTP pengguna
+│   ├── resources/views/            # Antarmuka Blade (halaman login, modal OTP 6 digit, dashboard pendaftar)
+│   └── routes/                     # Konfigurasi routing web & autentikasi (send, verify, dan reset OTP)
+├── docker-compose.yml              # Konfigurasi orkestrasi seluruh container (pmb_app, pmb_db, pmb_redis, dll.)
+├── install.bat                     # Utilitas otomatisasi inisialisasi proyek pada lingkungan Windows
+├── package-lock.json               # Kunci versi dependensi aset frontend
+└── README.md                       # Dokumentasi teknis dan arsitektur sistem
+```
+
+---
+
+## Integrasi n8n & Alur Otomasi Email
+
+Untuk menjaga pemisahan tanggung jawab (*separation of concerns*) dan memudahkan pemantauan log pengiriman email, aplikasi Laravel tidak mengeksekusi pengiriman SMTP secara langsung. Sebagai gantinya, sistem mengirimkan permintaan **HTTP POST** berformat **JSON** ke *endpoint* internal n8n:
+
+```text
+http://pmb_n8n:5678/webhook/pmb-email
+```
+
+### Diagram Alur Workflow
+
+```mermaid
+flowchart TD
+    A["Aplikasi Laravel PMB IPWIJA<br/>(pmb_app)"] -->|HTTP POST JSON<br/>http://pmb_n8n:5678/webhook/pmb-email| B["1. Node Webhook<br/>(POST Trigger)"]
+    B --> C["2. Node Switch<br/>Evaluasi: {{ $json.body.event }}"]
+
+    C -->|Registrasi| D1["3a. Gmail: Registrasi Akun"]
+    C -->|OTP Reset PW| D2["3b. Gmail: OTP Reset Kata Sandi"]
+    C -->|Berkas| D3["3c. Gmail: Status Berkas"]
+    C -->|Bayar| D4["3d. Gmail: Konfirmasi Pembayaran"]
+    C -->|Hasil Lulus| D5["3e. Gmail: Pengumuman Kelulusan"]
+
+    D1 --> E["Inbox Calon Mahasiswa / Pengguna"]
+    D2 --> E
+    D3 --> E
+    D4 --> E
+    D5 --> E
+```
+
+### Mekanisme Eksekusi Workflow
+
+1. **Pemicu Event di Laravel (`pmb_app`)**: Aktivitas pengguna atau admin (seperti pendaftaran akun baru, permintaan kode OTP *reset password*, pembaruan status berkas, pembayaran, maupun penetapan kelulusan) memicu layanan pengiriman notifikasi.
+2. **Pengiriman Payload ke Webhook**: Laravel mengirimkan *HTTP POST* ke `http://pmb_n8n:5678/webhook/pmb-email` berisi struktur data JSON yang memuat jenis `event`, alamat `email` penerima, identitas pendaftar, serta parameter dinamis seperti kode OTP 6 digit.
+3. **Penerimaan oleh Node Webhook**: Node **Webhook** di `pmb_n8n` menangkap *payload* yang masuk dan meneruskannya ke tahap perutean.
+4. **Perutean Dinamis via Node Switch**: Node **Switch** memeriksa nilai `{{ $json.body.event }}` untuk mengarahkan eksekusi ke jalur email yang relevan:
+   * **Registrasi**: Mengirimkan detail aktivasi dan informasi awal pendaftaran mahasiswa baru.
+   * **OTP Reset PW**: Mengirimkan kode verifikasi OTP 6 digit dengan masa berlaku terbatas untuk pemulihan kata sandi.
+   * **Berkas**: Memberikan notifikasi status kelengkapan dan hasil verifikasi dokumen pendaftar.
+   * **Bayar**: Mengirimkan bukti dan konfirmasi status pembayaran biaya pendaftaran.
+   * **Hasil Lulus**: Menyampaikan pemberitahuan resmi hasil seleksi penerimaan mahasiswa baru.
+5. **Distribusi Email via Gmail**: Node **Gmail** memformat templat pesan sesuai kategori *event* dan mengirimkannya langsung ke kotak masuk calon mahasiswa.
+
+---
+
+## Panduan Menjalankan Lingkungan Lokal
+
+1. Pastikan **Docker Desktop** telah aktif dan terminal berada pada direktori utama `pmb-ipwija`.
+2. Bangun dan jalankan seluruh layanan di latar belakang:
+   ```bash
+   docker compose up -d
+   ```
+3. Akses masing-masing layanan melalui peramban:
+   * **Aplikasi Web PMB IPWIJA**: `http://localhost:4080`
+   * **Dashboard Workflow n8n**: `http://localhost:5678`
+   * **Inspektor Tunnel Ngrok**: `http://localhost:4040`
