@@ -1,6 +1,6 @@
 # PMB IPWIJA — Sistem Penerimaan Mahasiswa Baru & Otomasi Notifikasi
 
-Sistem informasi **Penerimaan Mahasiswa Baru (PMB) Universitas IPWIJA** berbasis **Laravel** yang diorkestrasi dalam lingkungan multi-container **Docker** serta terintegrasi dengan **n8n** untuk otomasi pengiriman notifikasi email secara *real-time* (registrasi akun, kode OTP pemulihan kata sandi, verifikasi berkas, konfirmasi pembayaran, hingga pengumuman hasil seleksi).
+Sistem informasi **Penerimaan Mahasiswa Baru (PMB) Universitas IPWIJA** berbasis **Laravel** yang diorkestrasi dalam lingkungan multi-container **Docker** serta terintegrasi dengan **n8n** untuk otomasi pengiriman notifikasi email secara *real-time* (registrasi akun, kode OTP pemulihan kata sandi, verifikasi berkas, konfirmasi pembayaran, pengumuman hasil seleksi, hingga notifikasi alert admin).
 
 ---
 
@@ -50,34 +50,37 @@ http://pmb_n8n:5678/webhook/pmb-email
 
 ```mermaid
 flowchart TD
-    A["Aplikasi Laravel PMB IPWIJA<br/>(pmb_app)"] -->|HTTP POST JSON<br/>http://pmb_n8n:5678/webhook/pmb-email| B["1. Node Webhook<br/>(POST Trigger)"]
-    B --> C["2. Node Switch<br/>Evaluasi: {{ $json.body.event }}"]
+    A["Aplikasi Laravel PMB IPWIJA (pmb_app)"] -->|HTTP POST JSON<br/>webhook/pmb-email| B["1. Node Webhook (POST Trigger)"]
+    B --> C["2. Node Switch (Evaluasi body.event)"]
 
-    C -->|Registrasi| D1["3a. Gmail: Registrasi Akun"]
-    C -->|OTP Reset PW| D2["3b. Gmail: OTP Reset Kata Sandi"]
-    C -->|Berkas| D3["3c. Gmail: Status Berkas"]
-    C -->|Bayar| D4["3d. Gmail: Konfirmasi Pembayaran"]
-    C -->|Hasil Lulus| D5["3e. Gmail: Pengumuman Kelulusan"]
+    C -->|user_registered| D1["3a. Gmail: Registrasi Akun"]
+    C -->|reset_password_otp| D2["3b. Gmail: OTP Reset Kata Sandi"]
+    C -->|berkas_status| D3["3c. Gmail: Status Berkas"]
+    C -->|payment_confirmed| D4["3d. Gmail: Konfirmasi Pembayaran"]
+    C -->|hasil_seleksi| D5["3e. Gmail: Pengumuman Kelulusan"]
+    C -->|admin_alert| D6["3f. Gmail: Notifikasi Alert Admin"]
 
     D1 --> E["Inbox Calon Mahasiswa / Pengguna"]
     D2 --> E
     D3 --> E
     D4 --> E
     D5 --> E
+    D6 --> F["Inbox Administrator PMB"]
 ```
 
 ### Mekanisme Eksekusi Workflow
 
-1. **Pemicu Event di Laravel (`pmb_app`)**: Aktivitas pengguna atau admin (seperti pendaftaran akun baru, permintaan kode OTP *reset password*, pembaruan status berkas, pembayaran, maupun penetapan kelulusan) memicu layanan pengiriman notifikasi.
+1. **Pemicu Event di Laravel (`pmb_app`)**: Aktivitas pengguna atau sistem (seperti pendaftaran akun baru, permintaan kode OTP *reset password*, pembaruan status berkas, pembayaran, penetapan kelulusan, maupun peringatan operasional untuk admin) memicu layanan pengiriman notifikasi.
 2. **Pengiriman Payload ke Webhook**: Laravel mengirimkan *HTTP POST* ke `http://pmb_n8n:5678/webhook/pmb-email` berisi struktur data JSON yang memuat jenis `event`, alamat `email` penerima, identitas pendaftar, serta parameter dinamis seperti kode OTP 6 digit.
 3. **Penerimaan oleh Node Webhook**: Node **Webhook** di `pmb_n8n` menangkap *payload* yang masuk dan meneruskannya ke tahap perutean.
-4. **Perutean Dinamis via Node Switch**: Node **Switch** memeriksa nilai `{{ $json.body.event }}` untuk mengarahkan eksekusi ke jalur email yang relevan:
-   * **Registrasi**: Mengirimkan detail aktivasi dan informasi awal pendaftaran mahasiswa baru.
-   * **OTP Reset PW**: Mengirimkan kode verifikasi OTP 6 digit dengan masa berlaku terbatas untuk pemulihan kata sandi.
-   * **Berkas**: Memberikan notifikasi status kelengkapan dan hasil verifikasi dokumen pendaftar.
-   * **Bayar**: Mengirimkan bukti dan konfirmasi status pembayaran biaya pendaftaran.
-   * **Hasil Lulus**: Menyampaikan pemberitahuan resmi hasil seleksi penerimaan mahasiswa baru.
-5. **Distribusi Email via Gmail**: Node **Gmail** memformat templat pesan sesuai kategori *event* dan mengirimkannya langsung ke kotak masuk calon mahasiswa.
+4. **Perutean Dinamis via Node Switch**: Node **Switch** memeriksa nilai `$json.body.event` untuk mengarahkan eksekusi ke salah satu dari 6 jalur email:
+   * **`user_registered`**: Mengirimkan detail aktivasi dan informasi awal pendaftaran mahasiswa baru.
+   * **`reset_password_otp`**: Mengirimkan kode verifikasi OTP 6 digit dengan masa berlaku terbatas untuk pemulihan kata sandi.
+   * **`berkas_status`**: Memberikan notifikasi status kelengkapan dan hasil verifikasi dokumen pendaftar.
+   * **`payment_confirmed`**: Mengirimkan bukti dan konfirmasi status pembayaran biaya pendaftaran.
+   * **`hasil_seleksi`**: Menyampaikan pemberitahuan resmi hasil seleksi penerimaan mahasiswa baru.
+   * **`admin_alert`**: Mengirimkan notifikasi peringatan atau laporan aktivitas penting ke email administrator.
+5. **Distribusi Email via Gmail**: Node **Gmail** memformat templat pesan sesuai kategori *event* dan mengirimkannya langsung ke kotak masuk tujuan.
 
 ---
 
@@ -92,3 +95,4 @@ flowchart TD
    * **Aplikasi Web PMB IPWIJA**: `http://localhost:4080`
    * **Dashboard Workflow n8n**: `http://localhost:5678`
    * **Inspektor Tunnel Ngrok**: `http://localhost:4040`
+
