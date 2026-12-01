@@ -4,6 +4,28 @@ Sistem informasi **Penerimaan Mahasiswa Baru (PMB) Universitas IPWIJA** berbasis
 
 ---
 
+## Tech Stack
+
+### Frontend
+* **Laravel Blade** — Template engine untuk rendering antarmuka halaman pendaftar dan autentikasi
+* **Tailwind CSS** — Utility-first CSS framework untuk desain antarmuka responsif dan modal OTP 6 digit
+* **JavaScript (Vanilla JS)** — Interaktivitas form, auto-focus input OTP, dan validasi sisi klien
+
+### Backend
+* **PHP 8.4 & Laravel** — Framework utama aplikasi untuk logika bisnis, autentikasi, dan manajemen alur PMB
+* **MariaDB** — Basis data relasional untuk penyimpanan data pengguna, pendaftar, berkas, transaksi, dan OTP
+* **Redis** — In-memory data store untuk manajemen *session* dan *caching*
+* **Elasticsearch** — Mesin pencarian dan pengindeksan data
+
+### Infrastruktur, Otomasi & Peralatan
+* **Docker & Docker Compose** — Kontainerisasi dan orkestrasi layanan multi-container
+* **n8n** — *Workflow automation engine* untuk orkestrasi webhook dan pengiriman email otomatis
+* **Gmail API / SMTP Integration** — Distribusi notifikasi email ke calon mahasiswa dan administrator
+* **Ngrok** — *Secure tunneling* untuk eksposur layanan lokal saat pengujian webhook
+* **Git & GitHub** — Kontrol versi kode sumber dan manajemen kolaborasi
+
+---
+
 ## Ringkasan Arsitektur & Layanan Docker
 
 Seluruh komponen sistem berjalan secara terisolasi dan saling terhubung dalam jaringan internal Docker melalui `docker-compose.yml`:
@@ -95,4 +117,3 @@ flowchart TD
    * **Aplikasi Web PMB IPWIJA**: `http://localhost:4080`
    * **Dashboard Workflow n8n**: `http://localhost:5678`
    * **Inspektor Tunnel Ngrok**: `http://localhost:4040`
-
