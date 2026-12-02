@@ -7,22 +7,22 @@ Sistem informasi **Penerimaan Mahasiswa Baru (PMB) Universitas IPWIJA** berbasis
 ## Tech Stack
 
 ### Frontend
-* **Laravel Blade** — Template engine untuk rendering antarmuka halaman pendaftar dan autentikasi
-* **Tailwind CSS** — Utility-first CSS framework untuk desain antarmuka responsif dan modal OTP 6 digit
-* **JavaScript (Vanilla JS)** — Interaktivitas form, auto-focus input OTP, dan validasi sisi klien
+- **Laravel Blade** — Template engine untuk rendering antarmuka halaman pendaftar dan autentikasi
+- **Tailwind CSS** — Utility-first CSS framework untuk desain antarmuka responsif dan modal OTP 6 digit
+- **JavaScript (Vanilla JS)** — Interaktivitas form, auto-focus input OTP, dan validasi sisi klien
 
 ### Backend
-* **PHP 8.4 & Laravel** — Framework utama aplikasi untuk logika bisnis, autentikasi, dan manajemen alur PMB
-* **MariaDB** — Basis data relasional untuk penyimpanan data pengguna, pendaftar, berkas, transaksi, dan OTP
-* **Redis** — In-memory data store untuk manajemen *session* dan *caching*
-* **Elasticsearch** — Mesin pencarian dan pengindeksan data
+- **PHP 8.4 & Laravel** — Framework utama aplikasi untuk logika bisnis, autentikasi, dan manajemen alur PMB
+- **MariaDB** — Basis data relasional untuk penyimpanan data pengguna, pendaftar, berkas, transaksi, dan OTP
+- **Redis** — In-memory data store untuk manajemen *session* dan *caching*
+- **Elasticsearch** — Mesin pencarian dan pengindeksan data
 
 ### Infrastruktur, Otomasi & Peralatan
-* **Docker & Docker Compose** — Kontainerisasi dan orkestrasi layanan multi-container
-* **n8n** — *Workflow automation engine* untuk orkestrasi webhook dan pengiriman email otomatis
-* **Gmail API / SMTP Integration** — Distribusi notifikasi email ke calon mahasiswa dan administrator
-* **Ngrok** — *Secure tunneling* untuk eksposur layanan lokal saat pengujian webhook
-* **Git & GitHub** — Kontrol versi kode sumber dan manajemen kolaborasi
+- **Docker & Docker Compose** — Kontainerisasi dan orkestrasi layanan multi-container
+- **n8n** — *Workflow automation engine* untuk orkestrasi webhook dan pengiriman email otomatis
+- **Gmail API / SMTP Integration** — Distribusi notifikasi email ke calon mahasiswa dan administrator
+- **Ngrok** — *Secure tunneling* untuk eksposur layanan lokal saat pengujian webhook
+- **Git & GitHub** — Kontrol versi kode sumber dan manajemen kolaborasi
 
 ---
 
@@ -44,18 +44,45 @@ Seluruh komponen sistem berjalan secara terisolasi dan saling terhubung dalam ja
 ## Struktur Direktori Proyek
 
 ```text
-pmb-ipwija/
+PMB-IPWIJA/
+├── n8n_data/                       # Data persisten workflow dan konfigurasi n8n
 ├── pmb_app/                        # Direktori utama aplikasi Laravel
 │   ├── app/
-│   │   └── Http/Controllers/       # Logika bisnis & autentikasi (termasuk OtpPasswordResetController)
+│   │   ├── Http/                   # Controllers, middleware, dan request HTTP
+│   │   ├── Models/                 # Model Eloquent (user, pendaftar, berkas, pembayaran, dll.)
+│   │   ├── Providers/              # Service provider aplikasi Laravel
+│   │   ├── Services/               # Service layer / logika bisnis terpisah (notifikasi, OTP, dll.)
+│   │   └── View/                   # Komponen Blade view
+│   ├── bootstrap/                  # Inisialisasi aplikasi dan cache bootstrap
+│   ├── config/                     # Konfigurasi aplikasi, database, auth, cache, mail, session, dll.
 │   ├── database/
-│   │   └── migrations/             # Definisi skema tabel & migrasi kolom OTP pengguna
-│   ├── resources/views/            # Antarmuka Blade (halaman login, modal OTP 6 digit, dashboard pendaftar)
-│   └── routes/                     # Konfigurasi routing web & autentikasi (send, verify, dan reset OTP)
-├── docker-compose.yml              # Konfigurasi orkestrasi seluruh container (pmb_app, pmb_db, pmb_redis, dll.)
-├── install.bat                     # Utilitas otomatisasi inisialisasi proyek pada lingkungan Windows
-├── package-lock.json               # Kunci versi dependensi aset frontend
-└── README.md                       # Dokumentasi teknis dan arsitektur sistem
+│   │   ├── factories/              # Factory data dummy / testing
+│   │   ├── migrations/             # Skema tabel basis data PMB & migrasi kolom OTP pengguna
+│   │   └── seeders/                # Seeder data awal aplikasi
+│   ├── public/
+│   │   ├── build/                  # Hasil kompilasi aset frontend (Vite)
+│   │   ├── images/                 # Aset gambar publik aplikasi
+│   │   └── index.php               # Entry point utama HTTP Laravel
+│   ├── resources/
+│   │   ├── css/                    # Stylesheet & konfigurasi Tailwind CSS
+│   │   ├── js/                     # Skrip frontend & interaktivitas UI
+│   │   └── views/                  # Template Blade (login, modal OTP 6 digit, halaman PMB)
+│   ├── routes/
+│   │   ├── auth.php                # Routing autentikasi & alur OTP
+│   │   ├── console.php             # Perintah Artisan / console routes
+│   │   └── web.php                 # Routing utama aplikasi web
+│   ├── storage/                    # Log aplikasi, cache, session, dan file penyimpanan
+│   ├── tests/                      # Unit & feature test
+│   ├── artisan                     # CLI utama Laravel
+│   ├── CATATAN_PMB.txt             # Catatan internal pengembangan proyek PMB
+│   ├── composer.json               # Dependensi PHP / Laravel
+│   ├── package.json                # Dependensi frontend & skrip build
+│   ├── tailwind.config.js          # Konfigurasi Tailwind CSS
+│   └── vite.config.js              # Konfigurasi bundler Vite
+├── docker-compose.yml              # Orkestrasi seluruh container Docker
+├── install.bat                     # Skrip utilitas setup / instalasi di Windows
+├── package-lock.json               # Kunci versi dependensi root
+└── README.md                       # Dokumentasi proyek
 ```
 
 ---
@@ -96,12 +123,12 @@ flowchart TD
 2. **Pengiriman Payload ke Webhook**: Laravel mengirimkan *HTTP POST* ke `http://pmb_n8n:5678/webhook/pmb-email` berisi struktur data JSON yang memuat jenis `event`, alamat `email` penerima, identitas pendaftar, serta parameter dinamis seperti kode OTP 6 digit.
 3. **Penerimaan oleh Node Webhook**: Node **Webhook** di `pmb_n8n` menangkap *payload* yang masuk dan meneruskannya ke tahap perutean.
 4. **Perutean Dinamis via Node Switch**: Node **Switch** memeriksa nilai `$json.body.event` untuk mengarahkan eksekusi ke salah satu dari 6 jalur email:
-   * **`user_registered`**: Mengirimkan detail aktivasi dan informasi awal pendaftaran mahasiswa baru.
-   * **`reset_password_otp`**: Mengirimkan kode verifikasi OTP 6 digit dengan masa berlaku terbatas untuk pemulihan kata sandi.
-   * **`berkas_status`**: Memberikan notifikasi status kelengkapan dan hasil verifikasi dokumen pendaftar.
-   * **`payment_confirmed`**: Mengirimkan bukti dan konfirmasi status pembayaran biaya pendaftaran.
-   * **`hasil_seleksi`**: Menyampaikan pemberitahuan resmi hasil seleksi penerimaan mahasiswa baru.
-   * **`admin_alert`**: Mengirimkan notifikasi peringatan atau laporan aktivitas penting ke email administrator.
+  - **`user_registered`**: Mengirimkan detail aktivasi dan informasi awal pendaftaran mahasiswa baru.
+  - **`reset_password_otp`**: Mengirimkan kode verifikasi OTP 6 digit dengan masa berlaku terbatas untuk pemulihan kata sandi.
+  - **`berkas_status`**: Memberikan notifikasi status kelengkapan dan hasil verifikasi dokumen pendaftar.
+  - **`payment_confirmed`**: Mengirimkan bukti dan konfirmasi status pembayaran biaya pendaftaran.
+  - **`hasil_seleksi`**: Menyampaikan pemberitahuan resmi hasil seleksi penerimaan mahasiswa baru.
+  - **`admin_alert`**: Mengirimkan notifikasi peringatan atau laporan aktivitas penting ke email administrator.
 5. **Distribusi Email via Gmail**: Node **Gmail** memformat templat pesan sesuai kategori *event* dan mengirimkannya langsung ke kotak masuk tujuan.
 
 ---
@@ -114,6 +141,6 @@ flowchart TD
    docker compose up -d
    ```
 3. Akses masing-masing layanan melalui peramban:
-   * **Aplikasi Web PMB IPWIJA**: `http://localhost:4080`
-   * **Dashboard Workflow n8n**: `http://localhost:5678`
-   * **Inspektor Tunnel Ngrok**: `http://localhost:4040`
+- **Aplikasi Web PMB IPWIJA**: `http://localhost:4080`
+  - **Dashboard Workflow n8n**: `http://localhost:5678`
+  - **Inspektor Tunnel Ngrok**: `http://localhost:4040`
