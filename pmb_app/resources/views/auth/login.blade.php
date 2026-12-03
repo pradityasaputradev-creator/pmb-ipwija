@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="utf-8">
@@ -166,9 +166,9 @@
                             </label>
 
                             @if (Route::has('password.request'))
-                                <button type="button" onclick="bukaModalLupaPassword('request_otp')" class="text-slate-600 hover:text-sky-700 font-medium cursor-pointer">
+                                <a href="{{ route('password.request') }}" class="text-slate-600 hover:text-sky-700 font-medium">
                                     Lupa Kata Sandi
-                                </button>
+                                </a>
                             @endif
                         </div>
 
@@ -433,7 +433,7 @@
                 nomor: '1',
                 badgeClass: 'bg-rose-100 text-rose-600',
                 bulletClass: 'marker:text-rose-500',
-                judul: 'Tahap 1 � DAFTAR',
+                judul: 'Tahap 1 ï¿½ DAFTAR',
                 subjudul: 'Buat akun & pilih jalur seleksi',
                 deskripsi: 'Langkah awal calon mahasiswa baru adalah membuat akun pendaftaran PMB Universitas IPWIJA, meninjau pilihan program studi, lalu menentukan jalur seleksi/gelombang yang sesuai.',
                 poin: [
@@ -449,7 +449,7 @@
                 nomor: '2',
                 badgeClass: 'bg-amber-100 text-amber-600',
                 bulletClass: 'marker:text-amber-500',
-                judul: 'Tahap 2 � BERKAS',
+                judul: 'Tahap 2 ï¿½ BERKAS',
                 subjudul: 'Lengkapi data & unggah dokumen',
                 deskripsi: 'Setelah akun aktif, lengkapi formulir biodata calon mahasiswa serta unggah dokumen persyaratan sesuai ketentuan jalur pendaftaran.',
                 poin: [
@@ -465,7 +465,7 @@
                 nomor: '3',
                 badgeClass: 'bg-emerald-100 text-emerald-600',
                 bulletClass: 'marker:text-emerald-500',
-                judul: 'Tahap 3 � SELEKSI',
+                judul: 'Tahap 3 ï¿½ SELEKSI',
                 subjudul: 'Pantau status & hasil kelulusan',
                 deskripsi: 'Berkas dan pendaftaran yang masuk akan melalui proses verifikasi serta seleksi. Kamu bisa memantau perkembangan status pendaftaran secara berkala.',
                 poin: [
@@ -620,345 +620,6 @@
     $shouldOpenOtpModal = $shouldOpenOtpModal ?? (bool) (session('open_otp_modal') || session('otp_email') || session('otp_status') || $errors->has('otp_code') || $errors->has('password'));
 @endphp
 
-<!-- Modal Lupa Kata Sandi (OTP 6 Digit) -->
-<div
-    id="modalLupaPassword"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="otpModalTitle"
-    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 backdrop-blur-[2px] p-4 opacity-0 transition-opacity duration-200"
-    onclick="tutupModalLupaPasswordBackdrop(event)"
->
-    <div
-        id="modalLupaPasswordPanel"
-        class="w-full max-w-md rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden transform scale-95 opacity-0 transition-all duration-200"
-    >
-        <div class="flex items-start justify-between px-6 py-4 border-b border-slate-200 bg-white">
-            <div>
-                <h2 id="otpModalTitle" class="text-base font-extrabold text-slate-900">
-                    Lupa Kata Sandi
-                </h2>
-                <p id="otpModalSubtitle" class="text-xs text-slate-500 mt-0.5">
-                    Masukkan email terdaftar untuk menerima kode OTP 6 digit.
-                </p>
-            </div>
-            <button
-                type="button"
-                onclick="tutupModalLupaPassword()"
-                class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition cursor-pointer"
-                aria-label="Tutup modal lupa kata sandi"
-            >
-                &times;
-            </button>
-        </div>
-
-        <div class="p-6 space-y-4">
-            @if (session('otp_status'))
-                <div class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-700">
-                    {{ session('otp_status') }}
-                </div>
-            @endif
-
-            <!-- STEP 1: Kirim Kode OTP -->
-            <div id="otpStepRequest" class="space-y-4">
-                <form method="POST" action="{{ route('password.otp.send') }}" class="space-y-4">
-                    @csrf
-                    <div>
-                        <label for="otp_request_email" class="block text-sm font-semibold text-slate-800 mb-1.5">
-                            Email Terdaftar
-                        </label>
-                        <input
-                            id="otp_request_email"
-                            type="email"
-                            name="email"
-                            value="{{ old('email', $otpTargetEmail) }}"
-                            required
-                            autofocus
-                            placeholder="nama@email.com"
-                            class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                        >
-                        @error('email')
-                            <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
-                        @enderror
-                    </div>
-
-                    <button
-                        type="submit"
-                        class="w-full rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm py-2.5 px-4 shadow-sm transition cursor-pointer"
-                    >
-                        Kirim Kode OTP
-                    </button>
-                </form>
-            </div>
-
-            <!-- STEP 2: Validasi Kode OTP (6 Kotak Terpisah Sejajar) -->
-            <div id="otpStepVerify" class="hidden space-y-4">
-                <form method="POST" action="{{ route('password.otp.verify') }}" class="space-y-4">
-                    @csrf
-                    <input type="hidden" name="email" value="{{ $otpTargetEmail }}">
-                    <input type="hidden" name="otp_code" id="otp_code_combined" value="{{ old('otp_code') }}">
-
-                    <div class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2 text-xs text-slate-600">
-                        Akun: <span class="font-semibold text-slate-900">{{ $otpTargetEmail }}</span>
-                    </div>
-
-                    <div class="space-y-2">
-                        <label class="block text-sm font-semibold text-slate-800">
-                            Kode OTP (6 Digit)
-                        </label>
-                        <div id="otp-boxes-container" class="grid grid-cols-6 gap-2">
-                            @for ($i = 0; $i < 6; $i++)
-                                <input
-                                    type="text"
-                                    inputmode="numeric"
-                                    pattern="[0-9]*"
-                                    maxlength="1"
-                                    autocomplete="one-time-code"
-                                    aria-label="Digit OTP {{ $i + 1 }}"
-                                    data-otp-index="{{ $i }}"
-                                    class="otp-digit-box h-12 w-full rounded-xl border border-slate-300 bg-white text-center text-lg font-semibold text-slate-900 shadow-sm transition focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                                >
-                            @endfor
-                        </div>
-                        @error('otp_code')
-                            <p class="text-xs text-rose-600">{{ $message }}</p>
-                        @enderror
-                    </div>
-
-                    <button
-                        type="submit"
-                        class="w-full rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm py-2.5 px-4 shadow-sm transition cursor-pointer"
-                    >
-                        Verifikasi Kode OTP
-                    </button>
-                </form>
-
-                <div class="flex items-center justify-between text-xs pt-1">
-                    <button
-                        type="button"
-                        onclick="setOtpModalStep('request_otp')"
-                        class="font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
-                    >
-                        &larr; Ganti Email / Kirim Ulang
-                    </button>
-                </div>
-            </div>
-
-            <!-- STEP 3: Password Baru & Konfirmasi -->
-            <div id="otpStepReset" class="hidden space-y-4">
-                <form method="POST" action="{{ route('password.otp.reset') }}" class="space-y-4">
-                    @csrf
-                    <input type="hidden" name="email" value="{{ $otpTargetEmail }}">
-
-                    <div class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2 text-xs text-slate-600">
-                        Akun: <span class="font-semibold text-slate-900">{{ $otpTargetEmail }}</span>
-                    </div>
-
-                    <div>
-                        <label for="new_password_input" class="block text-sm font-semibold text-slate-800 mb-1.5">
-                            Password Baru
-                        </label>
-                        <input
-                            id="new_password_input"
-                            type="password"
-                            name="password"
-                            required
-                            minlength="8"
-                            autocomplete="new-password"
-                            placeholder="Minimal 8 karakter"
-                            class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                        >
-                        @error('password')
-                            <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
-                        @enderror
-                    </div>
-
-                    <div>
-                        <label for="new_password_confirmation_input" class="block text-sm font-semibold text-slate-800 mb-1.5">
-                            Konfirmasi Password Baru
-                        </label>
-                        <input
-                            id="new_password_confirmation_input"
-                            type="password"
-                            name="password_confirmation"
-                            required
-                            minlength="8"
-                            autocomplete="new-password"
-                            placeholder="Ulangi password baru"
-                            class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-sm focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-                        >
-                    </div>
-
-                    <button
-                        type="submit"
-                        class="w-full rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm py-2.5 px-4 shadow-sm transition cursor-pointer"
-                    >
-                        Simpan Password Baru
-                    </button>
-                </form>
-            </div>
-        </div>
-    </div>
-</div>
-
-<script>
-    let tutupOtpTimer = null;
-
-    function setOtpModalStep(step) {
-        const stepReq = document.getElementById('otpStepRequest');
-        const stepVer = document.getElementById('otpStepVerify');
-        const stepRes = document.getElementById('otpStepReset');
-        const titleEl = document.getElementById('otpModalTitle');
-        const subEl = document.getElementById('otpModalSubtitle');
-
-        stepReq?.classList.add('hidden');
-        stepVer?.classList.add('hidden');
-        stepRes?.classList.add('hidden');
-
-        if (step === 'verify_otp') {
-            stepVer?.classList.remove('hidden');
-            if (titleEl) titleEl.textContent = 'Validasi Kode OTP';
-            if (subEl) subEl.textContent = 'Masukkan 6 digit kode OTP yang telah dikirimkan ke email Anda.';
-            setTimeout(() => document.querySelector('#otp-boxes-container .otp-digit-box')?.focus(), 50);
-        } else if (step === 'reset_password') {
-            stepRes?.classList.remove('hidden');
-            if (titleEl) titleEl.textContent = 'Reset Password';
-            if (subEl) subEl.textContent = 'Masukkan password baru dan konfirmasi password untuk melanjutkan login.';
-            setTimeout(() => document.getElementById('new_password_input')?.focus(), 50);
-        } else {
-            stepReq?.classList.remove('hidden');
-            if (titleEl) titleEl.textContent = 'Lupa Kata Sandi';
-            if (subEl) subEl.textContent = 'Masukkan email terdaftar untuk menerima kode OTP 6 digit.';
-            setTimeout(() => document.getElementById('otp_request_email')?.focus(), 50);
-        }
-    }
-
-    function bukaModalLupaPassword(step = 'request_otp') {
-        if (tutupOtpTimer) {
-            clearTimeout(tutupOtpTimer);
-            tutupOtpTimer = null;
-        }
-        setOtpModalStep(step);
-
-        const modal = document.getElementById('modalLupaPassword');
-        const panel = document.getElementById('modalLupaPasswordPanel');
-        if (!modal || !panel) return;
-
-        modal.classList.remove('hidden');
-        modal.classList.add('flex');
-
-        requestAnimationFrame(() => {
-            modal.classList.remove('opacity-0');
-            modal.classList.add('opacity-100');
-            panel.classList.remove('scale-95', 'opacity-0');
-            panel.classList.add('scale-100', 'opacity-100');
-        });
-    }
-
-    function tutupModalLupaPassword() {
-        const modal = document.getElementById('modalLupaPassword');
-        const panel = document.getElementById('modalLupaPasswordPanel');
-        if (!modal || !panel) return;
-
-        modal.classList.remove('opacity-100');
-        modal.classList.add('opacity-0');
-        panel.classList.remove('scale-100', 'opacity-100');
-        panel.classList.add('scale-95', 'opacity-0');
-
-        tutupOtpTimer = setTimeout(() => {
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-        }, 200);
-    }
-
-    function tutupModalLupaPasswordBackdrop(event) {
-        if (event.target.id === 'modalLupaPassword') {
-            tutupModalLupaPassword();
-        }
-    }
-
-    document.addEventListener('keydown', function (event) {
-        if (event.key === 'Escape') {
-            tutupModalLupaPassword();
-        }
-    });
-
-    document.addEventListener('DOMContentLoaded', function () {
-        const container = document.getElementById('otp-boxes-container');
-        const hiddenInput = document.getElementById('otp_code_combined');
-        if (container && hiddenInput) {
-            const boxes = Array.from(container.querySelectorAll('.otp-digit-box'));
-            const form = container.closest('form');
-
-            function syncOtpValue() {
-                hiddenInput.value = boxes.map(b => b.value.replace(/\D/g, '')).join('');
-            }
-
-            const initialVal = (hiddenInput.value || '').replace(/\D/g, '').slice(0, 6);
-            if (initialVal.length > 0) {
-                initialVal.split('').forEach((ch, idx) => {
-                    if (boxes[idx]) boxes[idx].value = ch;
-                });
-                syncOtpValue();
-            }
-
-            boxes.forEach((box, idx) => {
-                box.addEventListener('input', function (e) {
-                    const digits = e.target.value.replace(/\D/g, '');
-                    if (digits.length > 1) {
-                        digits.slice(0, 6 - idx).split('').forEach((ch, offset) => {
-                            if (boxes[idx + offset]) boxes[idx + offset].value = ch;
-                        });
-                        const nextIdx = Math.min(idx + digits.length, boxes.length - 1);
-                        boxes[nextIdx].focus();
-                    } else {
-                        e.target.value = digits;
-                        if (digits && idx < boxes.length - 1) {
-                            boxes[idx + 1].focus();
-                        }
-                    }
-                    syncOtpValue();
-                });
-
-                box.addEventListener('keydown', function (e) {
-                    if (e.key === 'Backspace' && !box.value && idx > 0) {
-                        boxes[idx - 1].value = '';
-                        boxes[idx - 1].focus();
-                        syncOtpValue();
-                    } else if (e.key === 'ArrowLeft' && idx > 0) {
-                        e.preventDefault();
-                        boxes[idx - 1].focus();
-                    } else if (e.key === 'ArrowRight' && idx < boxes.length - 1) {
-                        e.preventDefault();
-                        boxes[idx + 1].focus();
-                    }
-                });
-
-                box.addEventListener('paste', function (e) {
-                    e.preventDefault();
-                    const pasted = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '').slice(0, 6);
-                    if (!pasted) return;
-                    boxes.forEach((b, i) => {
-                        b.value = pasted[i] || '';
-                    });
-                    syncOtpValue();
-                    const focusIdx = Math.min(pasted.length, boxes.length - 1);
-                    boxes[focusIdx].focus();
-                });
-            });
-
-            if (form) {
-                form.addEventListener('submit', function () {
-                    syncOtpValue();
-                });
-            }
-        }
-
-        @if ($shouldOpenOtpModal)
-            bukaModalLupaPassword('{{ $initialOtpStep }}');
-        @endif
-    });
-</script>
 </body>
 </html>
 

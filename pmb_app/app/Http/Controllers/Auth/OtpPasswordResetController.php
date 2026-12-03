@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 namespace App\Http\Controllers\Auth;
 
@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -13,6 +14,13 @@ use Illuminate\Validation\Rules\Password;
 
 class OtpPasswordResetController extends Controller
 {
+    private const OTP_TTL_MINUTES = 10;
+
+    private function otpCacheKey(string $email): string
+    {
+        return 'otp_reset_expires_' . sha1(strtolower(trim($email)));
+    }
+
     public function sendOtp(Request $request): RedirectResponse
     {
         $request->validate([
@@ -22,7 +30,8 @@ class OtpPasswordResetController extends Controller
             'email.email' => 'Format alamat email tidak valid.',
         ]);
 
-        $user = User::where('email', $request->email)->first();
+        $normalizedEmail = strtolower(trim($request->email));
+        $user = User::where('email', $normalizedEmail)->first();
 
         if (!$user) {
             return back()
@@ -36,9 +45,17 @@ class OtpPasswordResetController extends Controller
 
         $otp = (string) random_int(100000, 999999);
 
+        $request->session()->forget(['otp_verified_email', 'otp_verified_at']);
+
         $user->forceFill([
             'otp_code' => $otp,
         ])->save();
+
+        Cache::put(
+            $this->otpCacheKey($user->email),
+            now()->addMinutes(self::OTP_TTL_MINUTES)->timestamp,
+            now()->addMinutes(self::OTP_TTL_MINUTES)
+        );
 
         $webhookUrl = config('services.n8n.otp_webhook_url') ?: env('N8N_OTP_WEBHOOK_URL');
 
@@ -79,7 +96,23 @@ class OtpPasswordResetController extends Controller
             'otp_code.digits' => 'Kode OTP harus terdiri dari 6 angka.',
         ]);
 
-        $user = User::where('email', $request->email)->first();
+        $normalizedEmail = strtolower(trim($request->email));
+        $user = User::where('email', $normalizedEmail)->first();
+        $expiresAt = $user ? Cache::get($this->otpCacheKey($user->email)) : null;
+
+        if ($user && $user->otp_code && (!$expiresAt || now()->timestamp > (int) $expiresAt)) {
+            $user->forceFill(['otp_code' => null])->save();
+            Cache::forget($this->otpCacheKey($user->email));
+
+            return back()
+                ->withInput(['email' => $user->email])
+                ->with([
+                    'otp_modal_open' => true,
+                    'otp_step' => 'verify_otp',
+                    'otp_email' => $user->email,
+                ])
+                ->withErrors(['otp_code' => 'Kode OTP sudah kedaluwarsa. Silakan kirim ulang kode OTP.']);
+        }
 
         if (!$user || !$user->otp_code || !hash_equals((string) $user->otp_code, (string) $request->otp_code)) {
             return back()
@@ -89,8 +122,13 @@ class OtpPasswordResetController extends Controller
                     'otp_step' => 'verify_otp',
                     'otp_email' => $request->email,
                 ])
-                ->withErrors(['otp_code' => 'Kode OTP tidak valid atau sudah tidak sesuai.']);
+                ->withErrors(['otp_code' => 'Kode OTP tidak valid atau tidak sesuai.']);
         }
+
+        $request->session()->put([
+            'otp_verified_email' => strtolower($user->email),
+            'otp_verified_at' => now()->timestamp,
+        ]);
 
         return back()
             ->withInput(['email' => $user->email])
@@ -98,7 +136,7 @@ class OtpPasswordResetController extends Controller
                 'otp_modal_open' => true,
                 'otp_step' => 'reset_password',
                 'otp_email' => $user->email,
-                'otp_status' => 'Kode OTP terverifikasi. Silakan masukkan password baru Anda.',
+                'otp_status' => 'Kode OTP terverifikasi. Silakan masukkan kata sandi baru Anda.',
             ]);
     }
 
@@ -110,14 +148,38 @@ class OtpPasswordResetController extends Controller
         ], [
             'email.required' => 'Alamat email wajib diisi.',
             'email.email' => 'Format alamat email tidak valid.',
-            'password.required' => 'Password baru wajib diisi.',
-            'password.min' => 'Password baru minimal 8 karakter.',
-            'password.confirmed' => 'Konfirmasi password tidak cocok.',
+            'password.required' => 'Kata sandi baru wajib diisi.',
+            'password.min' => 'Kata sandi baru minimal 8 karakter.',
+            'password.confirmed' => 'Konfirmasi kata sandi tidak cocok.',
         ]);
 
-        $user = User::where('email', $request->email)->first();
+        $normalizedEmail = strtolower(trim($request->email));
+        $verifiedEmail = strtolower((string) $request->session()->get('otp_verified_email', ''));
+        $verifiedAt = (int) $request->session()->get('otp_verified_at', 0);
+
+        if (
+            !$verifiedEmail ||
+            !hash_equals($verifiedEmail, $normalizedEmail) ||
+            !$verifiedAt ||
+            (now()->timestamp - $verifiedAt) > (self::OTP_TTL_MINUTES * 60)
+        ) {
+            $request->session()->forget(['otp_verified_email', 'otp_verified_at']);
+
+            return back()
+                ->withInput(['email' => $request->email])
+                ->with([
+                    'otp_modal_open' => true,
+                    'otp_step' => 'request_otp',
+                    'otp_email' => $request->email,
+                ])
+                ->withErrors(['email' => 'Sesi verifikasi OTP belum valid atau sudah berakhir. Silakan minta kode OTP baru.']);
+        }
+
+        $user = User::where('email', $normalizedEmail)->first();
 
         if (!$user) {
+            $request->session()->forget(['otp_verified_email', 'otp_verified_at']);
+
             return back()
                 ->with([
                     'otp_modal_open' => true,
@@ -127,6 +189,8 @@ class OtpPasswordResetController extends Controller
         }
 
         if (!$user->otp_code) {
+            $request->session()->forget(['otp_verified_email', 'otp_verified_at']);
+
             return back()
                 ->withInput(['email' => $user->email])
                 ->with([
@@ -142,8 +206,11 @@ class OtpPasswordResetController extends Controller
             'otp_code' => null,
         ])->save();
 
+        Cache::forget($this->otpCacheKey($user->email));
+        $request->session()->forget(['otp_verified_email', 'otp_verified_at']);
+
         return redirect()
             ->route('login')
-            ->with('status', 'Password berhasil diperbarui. Silakan masuk menggunakan password baru Anda.');
+            ->with('status', 'Kata sandi berhasil diperbarui. Silakan masuk menggunakan kata sandi baru Anda.');
     }
 }

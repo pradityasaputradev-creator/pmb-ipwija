@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="utf-8">
@@ -16,8 +16,10 @@
         } elseif ($errors->has('email') && !session('otp_step')) {
             $initialOtpStep = 'request_otp';
         }
-        $shouldOpenOtpModal = true;
+
+        $shouldOpenOtpModal = (bool) session('otp_modal_open', true);
         $otpTargetEmail = old('email', session('otp_email', ''));
+        $otpResendSeconds = (int) session('otp_resend_seconds', 60);
     @endphp
 
     <div class="relative min-h-screen w-full flex flex-col justify-between">
@@ -93,7 +95,7 @@
         </footer>
     </div>
 
-    <!-- Modal (Pop-Up) Lupa Password & Validasi OTP (Step 1 - Step 4) -->
+    <!-- Modal Lupa Password & Verifikasi OTP Email -->
     <div
         id="modalLupaPassword"
         class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm px-4 py-6 opacity-0 transition-opacity duration-200"
@@ -105,8 +107,8 @@
         >
             <div class="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
                 <div class="space-y-1">
-                    <span class="inline-block text-[11px] font-semibold uppercase tracking-wider text-slate-700 bg-slate-100 border border-slate-200 px-2.5 py-0.5 rounded-full">
-                        Lupa Password
+                    <span class="inline-block text-[11px] font-semibold uppercase tracking-wider text-purple-700 bg-purple-50 border border-purple-200 px-2.5 py-0.5 rounded-full">
+                        Verifikasi Email
                     </span>
                     <h2 id="otpModalTitle" class="text-xl font-bold text-slate-900 tracking-tight">
                         Lupa Password
@@ -126,136 +128,162 @@
             </div>
 
             @if (session('otp_status'))
-                <div class="rounded-xl bg-slate-100 border border-slate-300 px-4 py-3 text-xs sm:text-sm font-medium text-slate-800">
+                <div class="rounded-xl bg-purple-50 border border-purple-200 px-4 py-3 text-xs sm:text-sm font-medium text-purple-900">
                     {{ session('otp_status') }}
                 </div>
             @endif
 
+            <!-- STEP 1: Kirim OTP ke Email -->
             <div id="otpStepRequest" class="space-y-4">
-                <form method="POST" action="{{ route('password.otp.send') }}" class="space-y-4">
+                <div style="background-color: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 0.75rem; padding: 0.75rem 0.9rem;">
+                    <p style="margin: 0; font-size: 0.78rem; font-weight: 700; color: #4c1d95;">
+                        Keterangan Pemulihan Kata Sandi
+                    </p>
+                    <p style="margin: 0.25rem 0 0 0; font-size: 0.75rem; line-height: 1.45; color: #5b21b6;">
+                        Masukkan alamat email akun PMB yang terdaftar, lalu tekan <strong>Enter</strong> atau klik <strong>Kirim Kode OTP ke Email</strong> untuk mengirimkan <strong>kode OTP 6 digit</strong>. Setelah kode OTP terverifikasi, Anda dapat mengatur kata sandi baru dan masuk kembali ke akun Anda.
+                    </p>
+                </div>
+
+                <form id="otpRequestForm" method="POST" action="{{ route('password.otp.send') }}" class="space-y-4">
                     @csrf
-                    <div class="space-y-2">
-    <label class="block text-sm font-medium text-slate-700">Kode OTP (6 Digit)</label>
-    <input type="hidden" name="otp_code" id="otp_code_combined" value="{{ old('otp_code') }}">
-    <div id="otp-boxes-container" class="grid grid-cols-6 gap-2">
-        @for ($i = 0; $i < 6; $i++)
-            <input
-                type="text"
-                inputmode="numeric"
-                pattern="[0-9]*"
-                maxlength="1"
-                autocomplete="one-time-code"
-                aria-label="Digit OTP {{ $i + 1 }}"
-                data-otp-index="{{ $i }}"
-                class="otp-digit-box h-12 w-full rounded-xl border border-slate-300 bg-white text-center text-lg font-semibold text-slate-900 shadow-sm transition focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
-            >
-        @endfor
-    </div>
-    @error('otp_code')
-        <p class="text-xs text-rose-600">{{ $message }}</p>
-    @enderror
-</div>
-
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    const container = document.getElementById('otp-boxes-container');
-    const hiddenInput = document.getElementById('otp_code_combined');
-    if (!container || !hiddenInput) return;
-
-    const boxes = Array.from(container.querySelectorAll('.otp-digit-box'));
-    const form = container.closest('form');
-
-    function syncOtpValue() {
-        hiddenInput.value = boxes.map(b => b.value.replace(/\D/g, '')).join('');
-    }
-
-    const initialVal = (hiddenInput.value || '').replace(/\D/g, '').slice(0, 6);
-    if (initialVal.length > 0) {
-        initialVal.split('').forEach((ch, idx) => {
-            if (boxes[idx]) boxes[idx].value = ch;
-        });
-        syncOtpValue();
-    }
-
-    boxes.forEach((box, idx) => {
-        box.addEventListener('input', function (e) {
-            const digits = e.target.value.replace(/\D/g, '');
-            if (digits.length > 1) {
-                digits.slice(0, 6 - idx).split('').forEach((ch, offset) => {
-                    if (boxes[idx + offset]) boxes[idx + offset].value = ch;
-                });
-                const nextIdx = Math.min(idx + digits.length, boxes.length - 1);
-                boxes[nextIdx].focus();
-            } else {
-                e.target.value = digits;
-                if (digits && idx < boxes.length - 1) {
-                    boxes[idx + 1].focus();
-                }
-            }
-            syncOtpValue();
-        });
-
-        box.addEventListener('keydown', function (e) {
-            if (e.key === 'Backspace' && !box.value && idx > 0) {
-                boxes[idx - 1].value = '';
-                boxes[idx - 1].focus();
-                syncOtpValue();
-            } else if (e.key === 'ArrowLeft' && idx > 0) {
-                e.preventDefault();
-                boxes[idx - 1].focus();
-            } else if (e.key === 'ArrowRight' && idx < boxes.length - 1) {
-                e.preventDefault();
-                boxes[idx + 1].focus();
-            }
-        });
-
-        box.addEventListener('paste', function (e) {
-            e.preventDefault();
-            const pasted = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '').slice(0, 6);
-            if (!pasted) return;
-            boxes.forEach((b, i) => {
-                b.value = pasted[i] || '';
-            });
-            syncOtpValue();
-            const focusIdx = Math.min(pasted.length, boxes.length - 1);
-            boxes[focusIdx].focus();
-        });
-    });
-
-    if (form) {
-        form.addEventListener('submit', function () {
-            syncOtpValue();
-        });
-    }
-});
-</script>
+                    <div>
+                        <label for="otp_request_email" class="block text-sm font-semibold text-slate-800 mb-1.5">
+                            Alamat Email Terdaftar
+                        </label>
+                        <input
+                            id="otp_request_email"
+                            type="email"
+                            name="email"
+                            value="{{ $otpTargetEmail }}"
+                            required
+                            autocomplete="email"
+                            placeholder="nama@email.com"
+                            class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-purple-600 focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+                        >
+                        <p style="margin: 0.35rem 0 0 0; font-size: 0.72rem; line-height: 1.4; color: #64748b;">
+                            Tekan <strong>Enter</strong> atau klik <strong>Kirim Kode OTP ke Email</strong> untuk mengirim kode ke email Anda.
+                        </p>
+                        @error('email')
+                            <p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>
+                        @enderror
+                    </div>
 
                     <button
                         type="submit"
-                        class="w-full rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm py-2.5 px-4 shadow-sm transition cursor-pointer"
+                        style="background-color: #6d28d9; color: #ffffff;"
+                        class="w-full rounded-xl hover:opacity-95 font-semibold text-sm py-3 px-4 shadow-sm transition cursor-pointer"
+                    >
+                        Kirim Kode OTP ke Email
+                    </button>
+                </form>
+            </div>
+
+            <!-- STEP 2: Verifikasi OTP (6 Kotak) -->
+            <div id="otpStepVerify" class="hidden space-y-4">
+                <div style="background-color: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 0.75rem; padding: 0.7rem 0.9rem;">
+                    <p style="margin: 0; font-size: 0.76rem; font-weight: 700; color: #4c1d95;">
+                        Verifikasi Kode OTP Email
+                    </p>
+                    <p style="margin: 0.25rem 0 0 0; font-size: 0.75rem; line-height: 1.45; color: #5b21b6;">
+                        Masukkan 6 digit kode OTP yang dikirimkan melalui <strong>Email</strong> ke <strong>{{ $otpTargetEmail ?: 'email kamu' }}</strong>.
+                    </p>
+                </div>
+
+                <form id="otpVerifyForm" method="POST" action="{{ route('password.otp.verify') }}" class="space-y-4">
+                    @csrf
+                    <input type="hidden" name="email" value="{{ $otpTargetEmail }}">
+                    <input type="hidden" name="otp_code" id="otp_code_combined" value="{{ old('otp_code') }}">
+
+                    <style>
+                        .otp-digit-box-themed {
+                            height: 2.85rem;
+                            width: 100%;
+                            text-align: center;
+                            font-size: 1.1rem;
+                            font-weight: 700;
+                            border-radius: 0.7rem;
+                            background-color: #f5f3ff;
+                            border: 2px solid #c4b5fd;
+                            color: #3b0764;
+                            box-shadow: 0 1px 2px rgba(109, 40, 217, 0.08);
+                            transition: all 0.15s ease;
+                        }
+                        .otp-digit-box-themed:focus {
+                            background-color: #ffffff;
+                            border-color: #6d28d9;
+                            box-shadow: 0 0 0 3px rgba(109, 40, 217, 0.2);
+                            outline: none;
+                        }
+                        .otp-digit-box-themed.has-value {
+                            background-color: #ede9fe;
+                            border-color: #7c3aed;
+                            color: #2e1065;
+                        }
+                    </style>
+
+                    <div id="otp-boxes-container" style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.45rem; width: 100%; max-width: 21.5rem; margin-left: auto; margin-right: auto;">
+                        @for ($i = 0; $i < 6; $i++)
+                            <input
+                                id="{{ $i === 0 ? 'otp_code_input' : 'otp_digit_' . $i }}"
+                                type="text"
+                                inputmode="numeric"
+                                pattern="[0-9]*"
+                                maxlength="1"
+                                autocomplete="{{ $i === 0 ? 'one-time-code' : 'off' }}"
+                                aria-label="Digit OTP {{ $i + 1 }}"
+                                data-otp-index="{{ $i }}"
+                                class="otp-digit-box otp-digit-box-themed"
+                            >
+                        @endfor
+                    </div>
+
+                    @error('otp_code')
+                        <p class="text-xs font-medium text-rose-600 text-center">{{ $message }}</p>
+                    @enderror
+
+                    <div class="text-center text-xs sm:text-sm text-slate-600 pt-1">
+                        <span>Tidak Menerima OTP?</span>
+                        <button
+                            type="button"
+                            id="resendOtpBtn"
+                            onclick="kirimUlangOtpEmail()"
+                            disabled
+                            style="color: #7c3aed;"
+                            class="font-semibold opacity-60 cursor-not-allowed transition ml-1"
+                        >
+                            Kirim Ulang (<span id="otpCountdownText">01:00</span>)
+                        </button>
+                    </div>
+
+                    <button
+                        type="submit"
+                        id="verifyOtpSubmitBtn"
+                        style="background-color: #6d28d9; color: #ffffff;"
+                        class="w-full rounded-xl hover:opacity-95 font-semibold text-sm py-3 px-4 shadow-sm transition cursor-pointer"
                     >
                         Verifikasi Kode OTP
                     </button>
                 </form>
 
-                <div class="flex items-center justify-between text-xs pt-1">
+                <div class="pt-3 border-t border-slate-200 flex items-center justify-between text-xs sm:text-sm">
                     <button
                         type="button"
                         onclick="setOtpModalStep('request_otp')"
                         class="font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
                     >
-                        &larr; Ganti Email / Kirim Ulang
+                        &larr; Ganti Email
                     </button>
                 </div>
             </div>
 
+            <!-- STEP 3: Reset Password -->
             <div id="otpStepReset" class="hidden space-y-4">
                 <form method="POST" action="{{ route('password.otp.reset') }}" class="space-y-4">
                     @csrf
                     <input type="hidden" name="email" value="{{ $otpTargetEmail }}">
 
                     <div class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2 text-xs text-slate-600">
-                        Akun: <span class="font-semibold text-slate-900">{{ $otpTargetEmail }}</span>
+                        Akun Email: <span class="font-semibold text-slate-900">{{ $otpTargetEmail }}</span>
                     </div>
 
                     <div>
@@ -269,7 +297,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             required
                             autocomplete="new-password"
                             placeholder="Minimal 8 karakter"
-                            class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+                            class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-purple-600 focus:outline-none focus:ring-2 focus:ring-purple-500/20"
                         >
                         @error('password')
                             <p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>
@@ -287,13 +315,13 @@ document.addEventListener('DOMContentLoaded', function () {
                             required
                             autocomplete="new-password"
                             placeholder="Ulangi password baru"
-                            class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+                            class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-purple-600 focus:outline-none focus:ring-2 focus:ring-purple-500/20"
                         >
                     </div>
 
                     <button
                         type="submit"
-                        class="w-full rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm py-2.5 px-4 shadow-sm transition cursor-pointer"
+                        class="w-full rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-semibold text-sm py-3 px-4 shadow-sm transition cursor-pointer"
                     >
                         Simpan Password Baru
                     </button>
@@ -304,6 +332,61 @@ document.addEventListener('DOMContentLoaded', function () {
 
     <script>
         let tutupOtpTimer = null;
+        let otpCountdownInterval = null;
+        let remainingOtpSeconds = {{ max(0, $otpResendSeconds) }};
+
+        function formatCountdown(totalSec) {
+            const mins = Math.floor(totalSec / 60);
+            const secs = totalSec % 60;
+            return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+
+        function startOtpCountdown(seconds = null) {
+            if (typeof seconds === 'number') {
+                remainingOtpSeconds = Math.max(0, seconds);
+            }
+
+            const btn = document.getElementById('resendOtpBtn');
+            if (!btn) return;
+
+            if (otpCountdownInterval) clearInterval(otpCountdownInterval);
+
+            const updateView = () => {
+                if (remainingOtpSeconds > 0) {
+                    btn.disabled = true;
+                    btn.className = 'font-semibold text-purple-300 cursor-not-allowed transition ml-1';
+                    btn.innerHTML = `Kirim Ulang (<span id="otpCountdownText">${formatCountdown(remainingOtpSeconds)}</span>)`;
+                } else {
+                    btn.disabled = false;
+                    btn.className = 'font-semibold text-purple-700 hover:text-purple-900 underline cursor-pointer transition ml-1';
+                    btn.textContent = 'Kirim Ulang';
+                    clearInterval(otpCountdownInterval);
+                }
+            };
+
+            updateView();
+            if (remainingOtpSeconds > 0) {
+                otpCountdownInterval = setInterval(() => {
+                    remainingOtpSeconds--;
+                    updateView();
+                }, 1000);
+            }
+        }
+
+        function kirimUlangOtpEmail() {
+            const emailInput = document.getElementById('otp_request_email');
+            const emailVal = emailInput?.value || '{{ $otpTargetEmail }}';
+            if (!emailVal) {
+                setOtpModalStep('request_otp');
+                return;
+            }
+
+            const reqForm = document.getElementById('otpRequestForm');
+            if (reqForm) {
+                if (emailInput) emailInput.value = emailVal;
+                reqForm.submit();
+            }
+        }
 
         function setOtpModalStep(step) {
             const stepReq = document.getElementById('otpStepRequest');
@@ -320,8 +403,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
             if (step === 'verify_otp') {
                 stepVer.classList.remove('hidden');
-                if (titleEl) titleEl.textContent = 'Validasi Kode OTP';
-                if (subEl) subEl.textContent = 'Masukkan 6 digit kode OTP yang telah dikirimkan ke email Anda.';
+                if (titleEl) titleEl.textContent = 'Verifikasi Email';
+                if (subEl) subEl.textContent = 'Masukkan 6 digit kode OTP yang dikirim ke email Anda.';
+                startOtpCountdown();
                 setTimeout(() => document.getElementById('otp_code_input')?.focus(), 50);
             } else if (step === 'reset_password') {
                 stepRes.classList.remove('hidden');
@@ -383,11 +467,113 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
 
-        @if ($shouldOpenOtpModal)
-            document.addEventListener('DOMContentLoaded', function () {
+        document.addEventListener('DOMContentLoaded', function () {
+            const container = document.getElementById('otp-boxes-container');
+            const hiddenInput = document.getElementById('otp_code_combined');
+            const verifyBtn = document.getElementById('verifyOtpSubmitBtn');
+
+            if (container && hiddenInput) {
+                const boxes = Array.from(container.querySelectorAll('.otp-digit-box'));
+                const form = container.closest('form');
+
+                function syncOtpValue() {
+                    const combined = boxes.map((b) => {
+                        const clean = b.value.replace(/\D/g, '').slice(0, 1);
+                        b.value = clean;
+                        b.classList.toggle('has-value', clean.length > 0);
+                        return clean;
+                    }).join('');
+                    hiddenInput.value = combined;
+
+                    boxes.forEach((b) => {
+                        if (b.value) {
+                            b.classList.remove('border-slate-300');
+                            b.classList.add('border-purple-600', 'bg-purple-50/30');
+                        } else {
+                            b.classList.remove('border-purple-600', 'bg-purple-50/30');
+                            b.classList.add('border-slate-300');
+                        }
+                    });
+
+                    if (verifyBtn) {
+                        const isComplete = combined.length === 6;
+                        verifyBtn.disabled = !isComplete;
+                        verifyBtn.className = isComplete
+                            ? 'w-full rounded-full bg-purple-700 hover:bg-purple-800 text-white font-semibold text-sm py-3 px-4 shadow-sm transition cursor-pointer'
+                            : 'w-full rounded-full bg-purple-300 text-white font-semibold text-sm py-3 px-4 transition cursor-not-allowed';
+                    }
+                }
+
+                const initialVal = (hiddenInput.value || '').replace(/\D/g, '').slice(0, 6);
+                if (initialVal.length > 0) {
+                    initialVal.split('').forEach((ch, idx) => {
+                        if (boxes[idx]) boxes[idx].value = ch;
+                    });
+                }
+                syncOtpValue();
+
+                boxes.forEach((box, idx) => {
+                    box.addEventListener('input', function (e) {
+                        const digits = e.target.value.replace(/\D/g, '');
+                        if (digits.length > 1) {
+                            digits.slice(0, 6 - idx).split('').forEach((ch, offset) => {
+                                if (boxes[idx + offset]) boxes[idx + offset].value = ch;
+                            });
+                            const nextIdx = Math.min(idx + digits.length, boxes.length - 1);
+                            boxes[nextIdx].focus();
+                        } else {
+                            e.target.value = digits;
+                            if (digits && idx < boxes.length - 1) {
+                                boxes[idx + 1].focus();
+                            }
+                        }
+                        syncOtpValue();
+                    });
+
+                    box.addEventListener('keydown', function (e) {
+                        if (e.key === 'Backspace' && !box.value && idx > 0) {
+                            boxes[idx - 1].value = '';
+                            boxes[idx - 1].focus();
+                            syncOtpValue();
+                        } else if (e.key === 'ArrowLeft' && idx > 0) {
+                            e.preventDefault();
+                            boxes[idx - 1].focus();
+                        } else if (e.key === 'ArrowRight' && idx < boxes.length - 1) {
+                            e.preventDefault();
+                            boxes[idx + 1].focus();
+                        }
+                    });
+
+                    box.addEventListener('paste', function (e) {
+                        e.preventDefault();
+                        const pasted = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '').slice(0, 6);
+                        if (!pasted) return;
+                        boxes.forEach((b, i) => {
+                            b.value = pasted[i] || '';
+                        });
+                        syncOtpValue();
+                        const focusIdx = Math.min(pasted.length, boxes.length - 1);
+                        boxes[focusIdx].focus();
+                    });
+                });
+
+                if (form) {
+                    form.addEventListener('submit', function () {
+                        syncOtpValue();
+                    });
+                }
+            }
+
+            @if ($shouldOpenOtpModal)
                 bukaModalLupaPassword('{{ $initialOtpStep }}');
-            });
-        @endif
+            @endif
+        });
     </script>
 </body>
 </html>
+
+
+
+
+
+
