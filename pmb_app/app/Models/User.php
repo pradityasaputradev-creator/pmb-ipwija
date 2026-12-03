@@ -16,7 +16,7 @@ use Illuminate\Notifications\Notifiable;
         'fakultas',
         'program_pendidikan',
         'pilihan_prodi',
-        'sistem_kuliah', 'password', 'role', 'is_active', 'status_mahasiswa', 'otp_code'])]
+        'sistem_kuliah', 'password', 'role', 'is_active', 'status_mahasiswa', 'otp_code', 'verification_token'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
