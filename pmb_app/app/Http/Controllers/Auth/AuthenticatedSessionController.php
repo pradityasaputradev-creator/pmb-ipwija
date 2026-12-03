@@ -26,6 +26,19 @@ class AuthenticatedSessionController extends Controller
     {
         $request->authenticate();
 
+        if ($request->user()->is_active !== 'active') {
+            $email = $request->user()->email;
+
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()
+                ->route('register.pending')
+                ->with('email', $email)
+                ->with('status', 'Akun Anda masih berstatus pending. Silakan klik tautan verifikasi yang dikirim ke email Anda.');
+        }
+
         $request->session()->regenerate();
 
         if ($request->user()->role === 'admin') {
@@ -49,4 +62,3 @@ class AuthenticatedSessionController extends Controller
         return redirect('/');
     }
 }
-

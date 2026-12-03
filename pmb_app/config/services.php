@@ -35,4 +35,7 @@ return [
         ],
     ],
 
+    'n8n' => [
+        'webhook_url' => env('N8N_REGISTER_WEBHOOK_URL') ?: env('N8N_OTP_WEBHOOK_URL'),
+    ],
 ];
