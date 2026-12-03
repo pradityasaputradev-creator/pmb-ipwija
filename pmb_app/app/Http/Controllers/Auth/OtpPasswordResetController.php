@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 namespace App\Http\Controllers\Auth;
 
@@ -62,6 +62,7 @@ class OtpPasswordResetController extends Controller
         if ($webhookUrl) {
             try {
                 Http::timeout(10)->post($webhookUrl, [
+                    'event' => 'reset_password_otp',
                     'email' => $user->email,
                     'name' => $user->name,
                     'otp_code' => $otp,
