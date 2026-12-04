@@ -26,7 +26,11 @@ class PendaftaranController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request) {}
+    public function store(Request $request)
+    {
+        // Belum menggunakan tabel/model khusus pendaftarans; arahkan kembali ke halaman utama modul.
+        return redirect()->route('pendaftaran.index');
+    }
 
     /**
      * Show the specified resource.
@@ -47,10 +51,18 @@ class PendaftaranController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, $id) {}
+    public function update(Request $request, $id)
+    {
+        // Belum menggunakan tabel/model khusus pendaftarans; arahkan kembali ke halaman utama modul.
+        return redirect()->route('pendaftaran.index');
+    }
 
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy($id) {}
+    public function destroy($id)
+    {
+        // Belum menggunakan tabel/model khusus pendaftarans; arahkan kembali ke halaman utama modul.
+        return redirect()->route('pendaftaran.index');
+    }
 }
